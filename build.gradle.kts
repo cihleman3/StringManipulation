@@ -13,6 +13,24 @@ tasks {
     compileTestJava {
         options.encoding = "UTF-8"
     }
+    // Ant (Path.addJavaRuntime) hält jedes JDK mit Hersteller "Microsoft" für die alte Microsoft-VM und
+    // verlangt den Ordner <java.home>/Packages. Mit dem Microsoft Build of OpenJDK scheitert die Instrumentierung
+    // daran. Deshalb den Hersteller nur für diesen Schritt neutral setzen.
+    withType<org.jetbrains.intellij.platform.gradle.tasks.InstrumentCodeTask> {
+        doFirst {
+            val vendor = System.getProperty("java.vendor")
+            if (vendor.contains("microsoft", ignoreCase = true)) {
+                System.setProperty("stringManipulation.originalJavaVendor", vendor)
+                System.setProperty("java.vendor", "OpenJDK")
+            }
+        }
+        doLast {
+            System.getProperty("stringManipulation.originalJavaVendor")?.let {
+                System.setProperty("java.vendor", it)
+                System.clearProperty("stringManipulation.originalJavaVendor")
+            }
+        }
+    }
 }
 
 
@@ -50,7 +68,7 @@ tasks {
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(17)
+        languageVersion = JavaLanguageVersion.of(21)
     }
 }
 
@@ -72,7 +90,12 @@ dependencies {
 
     // IntelliJ Platform Gradle Plugin Dependencies Extension - read more: https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-dependencies-extension.html
     intellijPlatform {
-        create(providers.gradleProperty("platformType"), providers.gradleProperty("platformVersion"))
+        val localPlatform = providers.gradleProperty("localPlatformPath")
+        if (localPlatform.isPresent) {
+            local(localPlatform.get())
+        } else {
+            create(providers.gradleProperty("platformType"), providers.gradleProperty("platformVersion"))
+        }
 
         // Plugin Dependencies. Uses `platformBundledPlugins` property from the gradle.properties file for bundled IntelliJ Platform plugins.
         bundledPlugins(providers.gradleProperty("platformBundledPlugins").map { it.split(',') })
