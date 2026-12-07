@@ -55,6 +55,7 @@ public class PluginPersistentStateComponent implements PersistentStateComponent<
 
 	private List<GrepSettings> grepHistory = new ArrayList<>();
 	private List<ReplaceCompositeModel> replaceHistory = new ArrayList<>();
+	private List<ReplaceCompositeModel> namedReplaceSets = new ArrayList<>();
 	private UniversalActionModel lastActionModel;
 	private boolean repeatLastActionWithoutDialog = false;
 	private BorderSettings borderSettings = new BorderSettings();
@@ -421,6 +422,67 @@ public class PluginPersistentStateComponent implements PersistentStateComponent<
 
 	public void setReplaceHistory(List<ReplaceCompositeModel> replaceHistory) {
 		this.replaceHistory = replaceHistory;
+	}
+
+	public List<ReplaceCompositeModel> getNamedReplaceSets() {
+		return namedReplaceSets;
+	}
+
+	public void setNamedReplaceSets(List<ReplaceCompositeModel> namedReplaceSets) {
+		this.namedReplaceSets = namedReplaceSets;
+	}
+
+	@Nullable
+	public ReplaceCompositeModel findNamedReplaceSet(String name) {
+		for (ReplaceCompositeModel set : namedReplaceSets) {
+			if (Objects.equals(set.getName(), name)) {
+				return set;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Speichert eine Kopie des Sets unter dem Namen. Ein vorhandenes Set gleichen Namens wird ersetzt.
+	 * Benannte Sets fallen nicht unter {@link #MAX_HISTORY}.
+	 */
+	public void saveNamedReplaceSet(@NotNull String name, @NotNull ReplaceCompositeModel compositeModel) {
+		String trimmed = requireName(name);
+		ReplaceCompositeModel copy = Cloner.deepClone(compositeModel);
+		copy.removeEmpty();
+		copy.setName(trimmed);
+		copy.setDate(new Date());
+		namedReplaceSets.removeIf(set -> Objects.equals(set.getName(), trimmed));
+		namedReplaceSets.add(copy);
+	}
+
+	public boolean removeNamedReplaceSet(String name) {
+		return namedReplaceSets.removeIf(set -> Objects.equals(set.getName(), name));
+	}
+
+	/**
+	 * Benennt ein Set um. Gibt false zurück, wenn es das Set nicht gibt oder der neue Name schon vergeben ist.
+	 */
+	public boolean renameNamedReplaceSet(String oldName, @NotNull String newName) {
+		String trimmed = requireName(newName);
+		ReplaceCompositeModel set = findNamedReplaceSet(oldName);
+		if (set == null) {
+			return false;
+		}
+		if (!trimmed.equals(oldName) && findNamedReplaceSet(trimmed) != null) {
+			return false;
+		}
+		set.setName(trimmed);
+		return true;
+	}
+
+	@NotNull
+	private static String requireName(String name) {
+		String trimmed = StringUtils.trimToNull(name);
+		if (trimmed == null) {
+			throw new IllegalArgumentException("name must not be blank");
+		}
+		return trimmed;
 	}
 
 	public List<ReplaceItemModel> getReplaceModels() {
